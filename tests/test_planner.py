@@ -86,5 +86,28 @@ def test_quota_consumption_across_branches():
 
 
 def test_add_groups_is_multiset_sum():
+    # 内部按染料名 -> 份数保存，不逐份展开
     assert add_groups(normalize_tank(["A", "B"]), normalize_tank(["A", "C"])) == \
-        ("A", "A", "B", "C")
+        (("A", 2), ("B", 1), ("C", 1))
+
+
+def test_count_format_does_not_expand():
+    # 百万份的染料组只占一个整数，规范化和相加都不按份展开
+    million = normalize_tank({"A": 1_000_000})
+    assert million == (("A", 1_000_000),)
+    assert add_groups(million, million) == (("A", 2_000_000),)
+    # 份数不影响兼容性判定与可解性：有 A 与有百万份 A 等价
+    pl = Planner({"p1": spec("p1", ["A"], [{"A": 1_000_000}])})
+    assert pl.safe_actions((), 0, frozenset({"p1"}))
+
+
+def test_normalize_rejects_bad_counts():
+    import pytest
+    with pytest.raises(ValueError):
+        normalize_tank({"A": -1})
+    with pytest.raises(ValueError):
+        normalize_tank({"A": 1.5})
+    with pytest.raises(ValueError):
+        normalize_tank({"": 1})
+    # 0 份等价于没有该染料
+    assert normalize_tank({"A": 0, "B": 2}) == (("B", 2),)
